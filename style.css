@@ -14,3 +14,4 @@ header{padding:15px 4%}.brand{font-size:22px}.brand-mark{width:34px;height:34px;
 
 .front-fit .front-person.selected{outline-width:calc(2px / var(--front-scale,1))}
 .frontal-panel{margin-top:16px}.simulation-actions{display:flex;justify-content:flex-end;gap:24px;margin-top:12px}.simulation-actions button{font-size:11px;padding:6px 10px;min-height:32px;opacity:.8}.simulation-actions #reset-all{color:#87524a}.selection>.input-row{display:flex}#height-form .input-row{margin-bottom:14px}
+#add-form input,#add-form select{width:100%}#add-form .footnote{margin-top:16px}

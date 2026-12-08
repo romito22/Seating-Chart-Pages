@@ -1,5 +1,5 @@
 import {exportPlan} from './share.js';
-import {move,setHeight,propose,validate,parseHeight,formatHeight,heightParts,simulate,resetAll,restoreNames} from './model.js?v=names-1';
+import {move,setHeight,propose,validate,parseHeight,formatHeight,heightParts,simulate,resetAll,restoreNames,addPerson,removePerson} from './model.js?v=people-1';
 import {sharedConfigured,loadSharedState,saveSharedState,enableSharedEditing,onEditorStatus} from './shared-sync.js?v=fetch-1';
 const $=id=>document.getElementById(id),key='seating-chart-v2';
 let originalSeats;
@@ -28,7 +28,7 @@ function render(){
  $('save-status').textContent=sharedConfigured()?sharedLabel:(storageOK?'● Saved locally':'Not saved · download a copy');$('undo').disabled=!history.length;
  $('plan').innerHTML=['G','F','E','D','C','B','A'].map(row=>`<div class="plan-row ${/[AG]/.test(row)?'restricted':''}"><span class="row-label">${row}</span>${Array.from({length:31},(_,col)=>{const s=state.seats.find(s=>s.row===row&&s.col===col),p=s&&person(s.personId);return s?`<div class="seat ${!p?'empty':''}" data-seat="${escape(s.id)}">${p?singer(p):`<button class="empty-seat" data-target="${escape(s.id)}" aria-label="Empty seat ${escape(s.id)}">+<small>${s.id}</small></button>`}<span class="seat-number">${s.number}</span></div>`:`<div class="unconfirmed" title="${row==='G'?'Back row unavailable':'Availability unconfirmed'}">${31-col}</div>`;}).join('')}<span class="row-label">${row}</span></div>`).join('');
  const p=person(selected);$('selected-name').textContent=p?.name??'Select a singer';$('selected-info').textContent=p?`${p.section} · ${state.seats.find(s=>s.personId===p.id)?.id??'Unassigned'} · ${p.height===null?'Unknown height':formatHeight(p.height)+(p.heightSource==='simulated'?' (simulated)':'')}`:'';
- $('height-feet').disabled=!p;$('height-inches').disabled=!p;const parts=heightParts(p?.height??null);if(!$('height-form').contains(document.activeElement)){$('height-feet').value=parts[0];$('height-inches').value=parts[1];}$('unassign').disabled=!p||!state.seats.some(s=>s.personId===p.id);$('put-here').disabled=!p;
+ $('height-feet').disabled=!p;$('height-inches').disabled=!p;const parts=heightParts(p?.height??null);if(!$('height-form').contains(document.activeElement)){$('height-feet').value=parts[0];$('height-inches').value=parts[1];}$('unassign').disabled=!p||!state.seats.some(s=>s.personId===p.id);$('put-here').disabled=!p;$('remove-person').disabled=!p||sharedEditing;$('add-person').disabled=sharedEditing;$('add-person').title=sharedEditing?'Adding and deleting singers is not available during shared editing yet.':'';
  const unassigned=state.people.filter(p=>!state.seats.some(s=>s.personId===p.id));$('unassigned-count').textContent=unassigned.length;$('unassigned-list').innerHTML=unassigned.length?unassigned.map(p=>singer(p)).join(''):'<span class="empty-message">No unassigned singers.</span>';
  renderFront();renderRoster();
 
@@ -119,6 +119,12 @@ $('confirm-simulation').onclick=()=>{clearHeightDrafts();commit(simulate(state),
 $('reset-all').onclick=()=>$('reset-confirm').showModal();
 $('cancel-reset').onclick=()=>$('reset-confirm').close();
 $('confirm-reset').onclick=()=>{clearHeightDrafts();selected=null;commit(resetAll(state,originalSeats),'Original seats restored; heights cleared.');$('reset-confirm').close();};
+$('add-person').onclick=()=>{$('add-section').innerHTML=state.sections.map(s=>`<option>${escape(s.name)}</option>`).join('');$('add-name').value='';$('add-dialog').showModal();};
+$('cancel-add').onclick=()=>$('add-dialog').close();
+$('add-form').onsubmit=e=>{e.preventDefault();try{const next=addPerson(state,$('add-name').value,$('add-section').value);selected=next.people.at(-1).id;commit(next,'Singer added to Unassigned. Pick an empty seat.');$('add-dialog').close();}catch(err){toast(err.message);}};
+$('remove-person').onclick=()=>{const p=person(selected);if(!p)return;$('remove-text').textContent=`Remove ${p.name} (${p.section}) from the chart? Their seat becomes empty. You can undo this.`;$('remove-confirm').showModal();};
+$('cancel-remove').onclick=()=>$('remove-confirm').close();
+$('confirm-remove').onclick=()=>{try{clearHeightDrafts();const next=removePerson(state,selected);selected=null;commit(next,'Singer deleted.');}catch(err){toast(err.message);}$('remove-confirm').close();};
 $('share-plan').onclick=async()=>{try{await exportPlan(state);toast('Seating plan PNG downloaded.');}catch{toast('Could not export the seating plan. Please try again.');}};
 
 $('enable-shared').hidden=!sharedConfigured();

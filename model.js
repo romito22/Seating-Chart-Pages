@@ -47,7 +47,7 @@ export function simulate(state){
  return next;
 }
 export function resetAll(state,seats){
- const next=structuredClone(state);next.seats=structuredClone(seats);
+ const next=structuredClone(state),ids=new Set(next.people.map(p=>p.id));next.seats=structuredClone(seats).map(s=>ids.has(s.personId)?s:{...s,personId:null});
  for(const p of next.people){p.height=null;delete p.heightSource;}
  return validate(next);
 }
@@ -56,4 +56,23 @@ export function restoreNames(state,initial){
  const next=structuredClone(state),names=new Map(initial.people.map(p=>[p.id,p.name]));
  for(const p of next.people){if(/^Singer \d{3}$/.test(p.name)&&names.has(p.id))p.name=names.get(p.id);}
  return next;
+}
+
+export function addPerson(state,name,section){
+ const clean=String(name??'').trim();
+ if(!clean)throw Error('Enter a name.');
+ if(clean.length>80)throw Error('Name is too long.');
+ if(!state.sections.some(s=>s.name===section))throw Error('Choose a section.');
+ if(state.people.length>=500)throw Error('Singer limit reached.');
+ const next=structuredClone(state),ids=new Set(next.people.map(p=>p.id));
+ let id;do id='p-'+Math.random().toString(36).slice(2,10);while(ids.has(id));
+ next.people.push({id,name:clean,section,height:null});
+ return validate(next);
+}
+export function removePerson(state,id){
+ if(!state.people.some(p=>p.id===id))throw Error('Unknown singer');
+ const next=structuredClone(state);
+ next.people=next.people.filter(p=>p.id!==id);
+ for(const s of next.seats)if(s.personId===id)s.personId=null;
+ return validate(next);
 }
