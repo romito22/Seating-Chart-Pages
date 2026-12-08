@@ -1,5 +1,5 @@
 import {exportPlan} from './share.js';
-import {move,setHeight,propose,validate,parseHeight,formatHeight,heightParts,simulate,resetAll,restoreNames,addPerson,removePerson} from './model.js?v=people-1';
+import {move,setHeight,propose,validate,parseHeight,formatHeight,heightParts,simulate,resetAll,restoreNames,addPerson,removePerson,syncSeats} from './model.js?v=seats-1';
 import {sharedConfigured,loadSharedState,saveSharedState,enableSharedEditing,onEditorStatus} from './shared-sync.js?v=fetch-1';
 const $=id=>document.getElementById(id),key='seating-chart-v2';
 let originalSeats;
@@ -77,7 +77,7 @@ $('unassign').onclick=$('put-here').onclick=()=>{if(selected)assign(selected,nul
 $('undo').onclick=()=>{clearHeightDrafts();if(history.length){state=history.pop();save();render();queueSharedSave(state);toast('Change undone');}};
 $('front-row').onchange=renderFront;
 $('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='seating-chart-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Copy saved with names and heights.');};
-$('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>2000000)throw Error('The copy is too large.');const next=validate(JSON.parse(await file.text()));selected=null;originalSeats=structuredClone(next.seats);localStorage.setItem(key+'-original-seats',JSON.stringify(originalSeats));commit(next,'Copy opened');}catch(err){toast(err.message);}e.target.value='';};
+$('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>2000000)throw Error('The copy is too large.');const next=validate(syncSeats(validate(JSON.parse(await file.text()))));selected=null;originalSeats=structuredClone(next.seats.filter(s=>!s.added));localStorage.setItem(key+'-original-seats',JSON.stringify(originalSeats));commit(next,'Copy opened');}catch(err){toast(err.message);}e.target.value='';};
 $('suggest').onclick=()=>{pending=propose(state);const changes=pending.seats.filter((s,i)=>s.personId!==state.seats[i].personId);$('proposal-changes').innerHTML=changes.length?`<p>${changes.length} seats would change:</p><ul>`+changes.map(s=>`<li>${escape(s.id)}: ${escape(person(s.personId).name)}</li>`).join('')+'</ul>':'<p>No changes to suggest with the recorded heights.</p>';$('apply-proposal').disabled=!changes.length;$('proposal').showModal();};
 $('reject-proposal').onclick=()=>$('proposal').close();$('apply-proposal').onclick=()=>{commit(pending,'Order applied; you can adjust it manually.');$('proposal').close();};
 
@@ -121,7 +121,7 @@ $('cancel-reset').onclick=()=>$('reset-confirm').close();
 $('confirm-reset').onclick=()=>{clearHeightDrafts();selected=null;commit(resetAll(state,originalSeats),'Original seats restored; heights cleared.');$('reset-confirm').close();};
 $('add-person').onclick=()=>{$('add-section').innerHTML=state.sections.map(s=>`<option>${escape(s.name)}</option>`).join('');$('add-name').value='';$('add-dialog').showModal();};
 $('cancel-add').onclick=()=>$('add-dialog').close();
-$('add-form').onsubmit=e=>{e.preventDefault();try{const next=addPerson(state,$('add-name').value,$('add-section').value);selected=next.people.at(-1).id;commit(next,'Singer added to Unassigned. Pick an empty seat.');$('add-dialog').close();}catch(err){toast(err.message);}};
+$('add-form').onsubmit=e=>{e.preventDefault();try{const next=addPerson(state,$('add-name').value,$('add-section').value);selected=next.people.at(-1).id;commit(next,'Singer added to Unassigned. A seat was opened if needed.');$('add-dialog').close();}catch(err){toast(err.message);}};
 $('remove-person').onclick=()=>{const p=person(selected);if(!p)return;$('remove-text').textContent=`Remove ${p.name} (${p.section}) from the chart? Their seat becomes empty. You can undo this.`;$('remove-confirm').showModal();};
 $('cancel-remove').onclick=()=>$('remove-confirm').close();
 $('confirm-remove').onclick=()=>{try{clearHeightDrafts();const next=removePerson(state,selected);selected=null;commit(next,'Singer deleted.');}catch(err){toast(err.message);}$('remove-confirm').close();};

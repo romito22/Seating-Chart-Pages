@@ -49,7 +49,7 @@ export function simulate(state){
 export function resetAll(state,seats){
  const next=structuredClone(state),ids=new Set(next.people.map(p=>p.id));next.seats=structuredClone(seats).map(s=>ids.has(s.personId)?s:{...s,personId:null});
  for(const p of next.people){p.height=null;delete p.heightSource;}
- return validate(next);
+ return validate(syncSeats(next));
 }
 
 export function restoreNames(state,initial){
@@ -67,12 +67,26 @@ export function addPerson(state,name,section){
  const next=structuredClone(state),ids=new Set(next.people.map(p=>p.id));
  let id;do id='p-'+Math.random().toString(36).slice(2,10);while(ids.has(id));
  next.people.push({id,name:clean,section,height:null});
- return validate(next);
+ return validate(syncSeats(next));
 }
 export function removePerson(state,id){
  if(!state.people.some(p=>p.id===id))throw Error('Unknown singer');
  const next=structuredClone(state);
  next.people=next.people.filter(p=>p.id!==id);
  for(const s of next.seats)if(s.personId===id)s.personId=null;
- return validate(next);
+ return validate(syncSeats(next));
+}
+
+// Keep one seat per singer: open hatched seats beside the shortest B–F row, and drop empty seats that were opened this way.
+export function syncSeats(state){
+ const next=structuredClone(state);
+ let spare=next.seats.length-next.people.length;
+ for(let i=next.seats.length-1;i>=0&&spare>0;i--)if(next.seats[i].added&&next.seats[i].personId===null){next.seats.splice(i,1);spare--;}
+ while(next.seats.length<next.people.length){
+  const taken=new Set(next.seats.map(s=>`${s.row}-${s.col}`));
+  const rows=['B','C','D','E','F'].map(row=>{const cols=next.seats.filter(s=>s.row===row).map(s=>s.col);const lo=cols.length?Math.min(...cols)-1:15,hi=cols.length?Math.max(...cols)+1:15;const col=[lo,hi].find(c=>c>=0&&c<=30&&!taken.has(`${row}-${c}`));return {row,count:cols.length,col};}).filter(r=>r.col!==undefined).sort((a,b)=>a.count-b.count);
+  if(!rows.length)throw Error('No more seats available in rows B–F.');
+  const {row,col}=rows[0];next.seats.push({id:`${row}-${31-col}`,row,col,number:31-col,personId:null,added:true});
+ }
+ return next;
 }
