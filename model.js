@@ -27,7 +27,7 @@ export function validate(data){
   const ids=new Set(),seatIds=new Set(),occupied=new Set(),positions=new Set();
   if(data.sections.length!==8||new Set(data.sections.map(s=>s.name)).size!==8||data.sections.some(s=>!/^#[0-9a-f]{6}$/i.test(s.color)||typeof s.name!=='string'))throw Error('Invalid sections.');
   for(const p of data.people){if(typeof p.id!=='string'||!/^[-a-zA-Z0-9_]+$/.test(p.id)||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||!data.sections.some(s=>s.name===p.section)||(p.heightSource!==undefined&&p.heightSource!=='simulated')||!(p.height===null||(Number.isFinite(p.height)&&p.height>=24&&p.height<=96)))throw Error('Invalid singer.');ids.add(p.id);}
-  for(const s of data.seats){const pos=`${s.row}-${s.col}`;if(!/^[B-F]$/.test(s.row)||!Number.isInteger(s.col)||s.col<0||s.col>30||s.number!==31-s.col||typeof s.id!=='string'||seatIds.has(s.id)||positions.has(pos)||(s.personId!==null&&(!ids.has(s.personId)||occupied.has(s.personId))))throw Error('Invalid seats.');seatIds.add(s.id);positions.add(pos);if(s.personId)occupied.add(s.personId);}
+  for(const s of data.seats){const pos=`${s.row}-${s.col}`;if(!/^[A-G]$/.test(s.row)||!Number.isInteger(s.col)||s.col<0||s.col>30||s.number!==31-s.col||typeof s.id!=='string'||seatIds.has(s.id)||positions.has(pos)||(s.personId!==null&&(!ids.has(s.personId)||occupied.has(s.personId))))throw Error('Invalid seats.');seatIds.add(s.id);positions.add(pos);if(s.personId)occupied.add(s.personId);}
   return structuredClone(data);
 }
 
@@ -49,7 +49,7 @@ export function simulate(state){
 export function resetAll(state,seats){
  const next=structuredClone(state),ids=new Set(next.people.map(p=>p.id));next.seats=structuredClone(seats).map(s=>ids.has(s.personId)?s:{...s,personId:null});
  for(const p of next.people){p.height=null;delete p.heightSource;}
- return validate(syncSeats(next));
+ return validate(openAllSeats(next));
 }
 
 export function restoreNames(state,initial){
@@ -67,26 +67,35 @@ export function addPerson(state,name,section){
  const next=structuredClone(state),ids=new Set(next.people.map(p=>p.id));
  let id;do id='p-'+Math.random().toString(36).slice(2,10);while(ids.has(id));
  next.people.push({id,name:clean,section,height:null});
- return validate(syncSeats(next));
+ return validate(next);
 }
 export function removePerson(state,id){
  if(!state.people.some(p=>p.id===id))throw Error('Unknown singer');
  const next=structuredClone(state);
  next.people=next.people.filter(p=>p.id!==id);
  for(const s of next.seats)if(s.personId===id)s.personId=null;
- return validate(syncSeats(next));
+ return validate(next);
 }
 
-// Keep one seat per singer: open hatched seats beside the shortest B–F row, and drop empty seats that were opened this way.
-export function syncSeats(state){
- const next=structuredClone(state);
- let spare=next.seats.length-next.people.length;
- for(let i=next.seats.length-1;i>=0&&spare>0;i--)if(next.seats[i].added&&next.seats[i].personId===null){next.seats.splice(i,1);spare--;}
- while(next.seats.length<next.people.length){
-  const taken=new Set(next.seats.map(s=>`${s.row}-${s.col}`));
-  const rows=['B','C','D','E','F'].map(row=>{const cols=next.seats.filter(s=>s.row===row).map(s=>s.col);const lo=cols.length?Math.min(...cols)-1:15,hi=cols.length?Math.max(...cols)+1:15;const col=[lo,hi].find(c=>c>=0&&c<=30&&!taken.has(`${row}-${c}`));return {row,count:cols.length,col};}).filter(r=>r.col!==undefined).sort((a,b)=>a.count-b.count);
-  if(!rows.length)throw Error('No more seats available in rows B–F.');
-  const {row,col}=rows[0];next.seats.push({id:`${row}-${31-col}`,row,col,number:31-col,personId:null,added:true});
- }
+export const ROWS=['A','B','C','D','E','F','G'];
+// Every row A–G has 31 seats; existing seats keep their singers.
+export function openAllSeats(state){
+ const next=structuredClone(state),taken=new Set(next.seats.map(s=>`${s.row}-${s.col}`));
+ for(const s of next.seats)delete s.added;
+ for(const row of ROWS)for(let col=0;col<31;col++)if(!taken.has(`${row}-${col}`))next.seats.push({id:`${row}-${31-col}`,row,col,number:31-col,personId:null});
  return next;
+}
+// Seat a singer at an occupied seat; neighbours slide one seat toward the nearest empty seat in that row.
+export function insertAt(state,personId,targetId){
+ const target=state.seats.find(s=>s.id===targetId);
+ if(!target)throw Error('Seat unavailable');
+ if(!target.personId||target.personId===personId)return move(state,personId,targetId);
+ const next=move(state,personId,null),row=next.seats.filter(s=>s.row===target.row).sort((a,b)=>a.col-b.col);
+ const empties=row.filter(s=>s.personId===null);
+ if(!empties.length)throw Error(`Row ${target.row} is full. Choose another row.`);
+ const gap=empties.sort((a,b)=>Math.abs(a.col-target.col)-Math.abs(b.col-target.col))[0];
+ const byCol=new Map(row.map(s=>[s.col,s])),step=gap.col>target.col?1:-1;
+ for(let col=gap.col;col!==target.col;col-=step)byCol.get(col).personId=byCol.get(col-step).personId;
+ byCol.get(target.col).personId=personId;
+ return validate(next);
 }
